@@ -85,7 +85,7 @@ def check_system_compatibility():
 
 
 # Default file extensions for web files
-DEFAULT_EXTENSIONS = {'.php', '.html', '.htm', '.css', '.js', '.xml', '.json', '.txt', '.md'}
+DEFAULT_EXTENSIONS = {'.php', '.html', '.htm', '.css', '.js', '.xml', '.json', '.jsonc', '.txt', '.md', '.csv', '.sql', '.yaml', '.yml', '.ts', '.tsx', '.jsx'}
 
 # Multi-language encoding corruption patterns
 ENCODING_FIXES = {
@@ -448,8 +448,13 @@ Supported languages: german, french, spanish, portuguese, typography
         """
     )
     parser.add_argument(
-        '--path', 
-        default='.', 
+        '--file',
+        default='',
+        help='Single file to process (alternative to --path)'
+    )
+    parser.add_argument(
+        '--path',
+        default='.',
         help='Directory to search (default: current directory)'
     )
     parser.add_argument(
@@ -490,41 +495,57 @@ Supported languages: german, french, spanish, portuguese, typography
         sys.exit(1)
     
     print(output.colored("Multi-language encoding repair started...", 'green'))
-    print(f"Directory: {output.colored(args.path, 'cyan')}")
+    if args.file:
+        print(f"File: {output.colored(args.file, 'cyan')}")
+    else:
+        print(f"Directory: {output.colored(args.path, 'cyan')}")
     print(f"Dry-Run Mode: {output.colored(str(args.dry_run), 'yellow')}")
     print(f"Languages: {output.colored(', '.join(selected_languages), 'blue')}")
-    print(f"File types: {output.colored(', '.join(sorted(extensions)), 'gray')}")
+    if not args.file:
+        print(f"File types: {output.colored(', '.join(sorted(extensions)), 'gray')}")
     print(f"Patterns loaded: {output.colored(str(len(patterns)), 'green')}")
     print()
-    
+
     # Safety warnings
     if not args.dry_run:
         print(output.colored("⚠️  WARNING: This will modify your files!", 'red'))
         print(output.colored("⚠️  Backups will be created as .backup files", 'yellow'))
         print(output.colored("⚠️  Use --dry-run first to preview changes", 'yellow'))
         print()
-    
+
     total_files = 0
     changed_files = 0
     total_replacements = 0
     language_totals = {}
-    
-    # Process all matching files
-    search_path = Path(args.path)
-    
-    if not search_path.exists():
-        print(output.colored(f"✗ Directory '{args.path}' does not exist!", 'red'))
-        sys.exit(1)
-    
-    for file_path in search_path.rglob('*'):
-        if file_path.is_file() and should_process_file(file_path, extensions):
-            total_files += 1
-            print(f"Checking: {output.colored(str(file_path), 'gray')}")
-            
-            replacements, changed = process_file(file_path, args.dry_run, patterns, output)
-            total_replacements += replacements
-            if changed:
-                changed_files += 1
+
+    if args.file:
+        # Single-file mode
+        file_path = Path(args.file)
+        if not file_path.is_file():
+            print(output.colored(f"✗ File '{args.file}' does not exist!", 'red'))
+            sys.exit(1)
+        if file_path.suffix.lower() not in DEFAULT_EXTENSIONS:
+            print(output.colored(f"⚠ Warning: '{file_path.suffix}' is not a supported extension — processing anyway.", 'yellow'))
+        total_files = 1
+        print(f"Checking: {output.colored(str(file_path), 'gray')}")
+        replacements, changed = process_file(file_path, args.dry_run, patterns, output)
+        total_replacements += replacements
+        if changed:
+            changed_files += 1
+    else:
+        # Directory mode
+        search_path = Path(args.path)
+        if not search_path.exists():
+            print(output.colored(f"✗ Directory '{args.path}' does not exist!", 'red'))
+            sys.exit(1)
+        for file_path in search_path.rglob('*'):
+            if file_path.is_file() and should_process_file(file_path, extensions):
+                total_files += 1
+                print(f"Checking: {output.colored(str(file_path), 'gray')}")
+                replacements, changed = process_file(file_path, args.dry_run, patterns, output)
+                total_replacements += replacements
+                if changed:
+                    changed_files += 1
     
     # Summary
     print()
